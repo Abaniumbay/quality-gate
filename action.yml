@@ -21,6 +21,11 @@ inputs:
       the action writes and uploads it; on a pull request it downloads the newest one from a
       successful push run of this workflow. Empty turns total-coverage comparison off.
     default: quality-baseline
+  baseline-workflow:
+    description: >-
+      The workflow file whose push runs carry the baseline, when it is not this workflow (for
+      example a release workflow that runs on the default branch while pull requests run another).
+    default: ""
   report-artifact:
     description: The artifact the report is uploaded as. Empty skips the upload.
     default: quality-report
@@ -70,10 +75,11 @@ runs:
         ARTIFACT: ${{ inputs.baseline-artifact }}
         BASE_BRANCH: ${{ github.base_ref }}
         WORKFLOW_REF: ${{ github.workflow_ref }}
+        BASELINE_WORKFLOW: ${{ inputs.baseline-workflow }}
         TARGET: ${{ runner.temp }}/quality-baseline
       run: |
         workflow="${WORKFLOW_REF%@*}"
-        workflow="${workflow#"$GITHUB_REPOSITORY"/}"
+        workflow="${BASELINE_WORKFLOW:-${workflow##*/}}"
         runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "${workflow##*/}" --branch "$BASE_BRANCH" \
           --event push --status success --limit 20 --json databaseId --jq '.[].databaseId' || true)
         for id in $runs; do

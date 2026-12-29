@@ -35,7 +35,7 @@ jobs:
         with:
           fetch-depth: 0
       - run: npm ci && npm test -- --coverage # writes coverage/lcov.info
-      - uses: Abaniumbay/quality-gate@v1.0.0
+      - uses: Abaniumbay/quality-gate@v1.1.0
 ```
 
 Pin a release tag (or its commit). Tags are never moved, so a repository changes version only when
@@ -60,6 +60,7 @@ The action:
 | `output` | `quality-report.json` | where the report is written |
 | `without-coverage` | | coverage suites whose tests this run skipped, separated by spaces |
 | `baseline-artifact` | `quality-baseline` | the baseline artifact's name; empty turns the total comparison off |
+| `baseline-workflow` | this workflow | the workflow file whose push runs carry the baseline, when another workflow runs on the default branch |
 | `report-artifact` | `quality-report` | the report artifact's name; empty skips the upload |
 | `fail-on-violations` | `true` | `false` keeps the step green when a check fails, for a reader that judges the report itself; a check that cannot be judged still fails the step |
 | `python-version` | `3.12` | the Python the tool runs on |
@@ -69,7 +70,7 @@ The output `status` is `pass`, `fail` or `error`.
 ## Run it anywhere else
 
 ```sh
-pip install "git+https://github.com/Abaniumbay/quality-gate@v1.0.0"
+pip install "git+https://github.com/Abaniumbay/quality-gate@v1.1.0"
 quality-gate run --base origin/main                      # writes quality-report.json
 quality-gate run --only complexity --only suppressions   # no coverage report needed
 quality-gate baseline                                    # on the base branch: writes quality-baseline.json
