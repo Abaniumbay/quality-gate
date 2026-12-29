@@ -1,0 +1,155 @@
+name: quality-gate
+description: Judge a change for complexity, changed-line coverage, architecture and suppressions, and upload quality-report.json.
+author: Abaniumbay
+
+inputs:
+  base:
+    description: The base branch or commit. Default: the pull request's base branch, else `base` in the configuration.
+    default: ""
+  config:
+    description: The configuration file.
+    default: quality/config.toml
+  output:
+    description: Where to write the report.
+    default: quality-report.json
+  without-coverage:
+    description: Coverage suites whose tests this run skipped, separated by spaces.
+    default: ""
+  baseline-artifact:
+    description: >-
+      The artifact that carries the base branch's total coverage. On a push to the default branch
+      the action writes and uploads it; on a pull request it downloads the newest one from a
+      successful push run of this workflow. Empty turns total-coverage comparison off.
+    default: quality-baseline
+  report-artifact:
+    description: The artifact the report is uploaded as. Empty skips the upload.
+    default: quality-report
+  fail-on-violations:
+    description: >-
+      Fail the step when a check fails. Set "false" when a reader of the report (such as a
+      delivery pipeline) should judge it from a green job; a check that cannot be judged still fails the step.
+    default: "true"
+  python-version:
+    description: The Python the tool runs on.
+    default: "3.12"
+  github-token:
+    description: Token to find and download the baseline artifact (needs actions read).
+    default: ${{ github.token }}
+
+outputs:
+  status:
+    description: pass, fail or error.
+    value: ${{ steps.run.outputs.status }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      id: python
+      with:
+        python-version: ${{ inputs.python-version }}
+        update-environment: false
+
+    - name: Install quality-gate
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        ACTION_PATH: ${{ github.action_path }}
+        VENV: ${{ runner.temp }}/quality-gate
+      run: |
+        "$PYTHON" -m venv "$VENV"
+        "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check "$ACTION_PATH"
+        echo "$VENV/bin" >> "$GITHUB_PATH"
+
+    - name: Fetch the base branch baseline
+      id: baseline
+      if: inputs.baseline-artifact != '' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        ARTIFACT: ${{ inputs.baseline-artifact }}
+        BASE_BRANCH: ${{ github.base_ref }}
+        WORKFLOW_REF: ${{ github.workflow_ref }}
+        TARGET: ${{ runner.temp }}/quality-baseline
+      run: |
+        workflow="${WORKFLOW_REF%@*}"
+        workflow="${workflow#"$GITHUB_REPOSITORY"/}"
+        runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "${workflow##*/}" --branch "$BASE_BRANCH" \
+          --event push --status success --limit 20 --json databaseId --jq '.[].databaseId' || true)
+        for id in $runs; do
+          rm -rf "$TARGET"
+          if gh run download "$id" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir "$TARGET" 2>/dev/null \
+            && [ -f "$TARGET/quality-baseline.json" ]; then
+            echo "file=$TARGET/quality-baseline.json" >> "$GITHUB_OUTPUT"
+            echo "Baseline from run $id of $BASE_BRANCH."
+            exit 0
+          fi
+        done
+        echo "::notice title=quality-gate::No $ARTIFACT artifact on a successful push run of $BASE_BRANCH; total coverage is reported without a comparison."
+
+    - name: Judge the change
+      id: run
+      shell: bash
+      env:
+        BASE_INPUT: ${{ inputs.base }}
+        BASE_REF: ${{ github.base_ref }}
+        CONFIG: ${{ inputs.config }}
+        OUTPUT: ${{ inputs.output }}
+        WITHOUT: ${{ inputs.without-coverage }}
+        BASELINE: ${{ steps.baseline.outputs.file }}
+      run: |
+        args=(run --config "$CONFIG" --output "$OUTPUT")
+        base="$BASE_INPUT"
+        if [ -z "$base" ] && [ -n "$BASE_REF" ]; then base="origin/$BASE_REF"; fi
+        if [ -n "$base" ]; then args+=(--base "$base"); fi
+        if [ -n "$BASELINE" ]; then args+=(--baseline "$BASELINE"); fi
+        for suite in $WITHOUT; do args+=(--without-coverage "$suite"); done
+        set +e
+        quality-gate "${args[@]}"
+        code=$?
+        set -e
+        case "$code" in
+          0) echo "status=pass" >> "$GITHUB_OUTPUT" ;;
+          1) echo "status=fail" >> "$GITHUB_OUTPUT" ;;
+          *) echo "status=error" >> "$GITHUB_OUTPUT" ;;
+        esac
+
+    - name: Upload the report
+      if: always() && inputs.report-artifact != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.report-artifact }}
+        path: ${{ inputs.output }}
+        if-no-files-found: warn
+
+    - name: Write the baseline
+      id: write-baseline
+      if: >-
+        inputs.baseline-artifact != '' && github.event_name == 'push'
+        && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+        WITHOUT: ${{ inputs.without-coverage }}
+        TARGET: ${{ runner.temp }}/quality-baseline-out/quality-baseline.json
+      run: |
+        args=(baseline --config "$CONFIG" --output "$TARGET")
+        for suite in $WITHOUT; do args+=(--without-coverage "$suite"); done
+        quality-gate "${args[@]}"
+        echo "file=$TARGET" >> "$GITHUB_OUTPUT"
+
+    - name: Upload the baseline
+      if: steps.write-baseline.outputs.file != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.baseline-artifact }}
+        path: ${{ steps.write-baseline.outputs.file }}
+
+    - name: Decide
+      shell: bash
+      env:
+        STATUS: ${{ steps.run.outputs.status }}
+        FAIL_ON_VIOLATIONS: ${{ inputs.fail-on-violations }}
+      run: |
+        if [ "$STATUS" = "error" ]; then echo "::error title=quality-gate::A check could not be judged; see the log above."; exit 1; fi
+        if [ "$STATUS" = "fail" ] && [ "$FAIL_ON_VIOLATIONS" = "true" ]; then echo "::error title=quality-gate::A quality check failed; see the log above."; exit 1; fi

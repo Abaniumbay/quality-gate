@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quality-gate"
+version = "1.0.0"
+description = "One quality report for a change: complexity, changed-line coverage, architecture and suppressions, judged against the base branch."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+# lizard is pinned exactly: a new version can measure the same function differently, which would
+# move every repository's results at once.
+dependencies = ["lizard==1.26.2", "PyYAML==6.0.2"]
+
+[project.optional-dependencies]
+test = ["pytest==8.3.4", "coverage==7.6.10"]
+
+[project.scripts]
+quality-gate = "quality_gate.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

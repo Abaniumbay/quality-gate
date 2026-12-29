@@ -1,0 +1,112 @@
+"""The `complexity` check: changed functions may not break the limits, or get worse when they already do.
+
+Every changed source file lizard can read is measured at HEAD and at the base. A function counts
+when the change touches its lines. A metric is a violation when its value is above the limit and
+the function is new, or the same function at the base had a lower value. A function that was
+already over the limit and did not get worse passes, so old code can be changed without first
+rewriting it.
+
+A function's counterpart at the base is the function in the same file (the base path for a renamed
+file) with the same signature, else the next unmatched one with the same name, in source order.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import lizard
+from lizard_languages import get_reader_for
+
+from ..config import Config
+from ..git import FileChange, show
+from ..report import Check, Violation
+
+METRICS = (
+    ("cyclomatic-complexity", "cyclomatic complexity"),
+    ("function-lines", "lines of code"),
+    ("parameters", "parameters"),
+)
+
+
+@dataclass
+class Function:
+    name: str
+    signature: str
+    start: int
+    end: int
+    values: dict[str, int]
+
+
+def measurable(path: str) -> bool:
+    return get_reader_for(path) is not None
+
+
+def measure(path: str, text: str | None) -> list[Function]:
+    if text is None:
+        return []
+    info = lizard.analyze_file.analyze_source_code(path, text)
+    return [
+        Function(
+            name=function.name,
+            signature=function.long_name,
+            start=function.start_line,
+            end=function.end_line,
+            values={
+                "cyclomatic-complexity": function.cyclomatic_complexity,
+                # Non-comment lines of code, so documentation never counts against a function.
+                "function-lines": function.nloc,
+                "parameters": function.parameter_count,
+            },
+        )
+        for function in info.function_list
+    ]
+
+
+def counterparts(head: list[Function], base: list[Function]) -> list[Function | None]:
+    remaining = list(base)
+    result: list[Function | None] = [None] * len(head)
+    for by_signature in (True, False):
+        for index, function in enumerate(head):
+            if result[index] is not None:
+                continue
+            for candidate in remaining:
+                if candidate.name == function.name and (not by_signature or candidate.signature == function.signature):
+                    result[index] = candidate
+                    remaining.remove(candidate)
+                    break
+    return result
+
+
+def touched(function: Function, ranges: list[tuple[int, int]]) -> bool:
+    return any(start <= function.end and end >= function.start for start, end in ranges)
+
+
+def run(root: Path, base: str, config: Config, files: list[FileChange]) -> Check:
+    violations: list[Violation] = []
+    measured = 0
+    for change in sorted(files, key=lambda change: change.path):
+        if not config.complexity_applies(change.path) or not measurable(change.path):
+            continue
+        head = measure(change.path, show(root, "HEAD", change.path))
+        before = measure(change.old_path, show(root, base, change.old_path)) if change.old_path else []
+        measured += len(head)
+        for function, counterpart in zip(head, counterparts(head, before)):
+            if not touched(function, change.ranges):
+                continue
+            for metric, label in METRICS:
+                value, limit = function.values[metric], config.limits.by_metric(metric)
+                old = None if counterpart is None else counterpart.values[metric]
+                if value <= limit or (old is not None and value <= old):
+                    continue
+                if old is None:
+                    message = f"{function.name} is new with {value} {label} (limit {limit})."
+                else:
+                    message = f"{function.name} rose from {old} to {value} {label} (limit {limit})."
+                violations.append(Violation(change.path, message, function.start))
+    summary = (
+        f"{len(violations)} complexity limit violation(s) in changed functions."
+        if violations
+        else f"No changed function breaks the limits ({measured} functions in changed source files)."
+    )
+    return Check("complexity", "Complexity", summary, violations)
