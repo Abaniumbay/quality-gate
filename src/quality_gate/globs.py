@@ -78,3 +78,9 @@ def matches(path: str, patterns: list[str] | tuple[str, ...]) -> bool:
 def selected(path: str, include: list[str], exclude: list[str]) -> bool:
     """True when the path matches an include pattern (or there are none) and no exclude pattern."""
     return (not include or matches(path, include)) and not matches(path, exclude)
+
+
+def untested_helper(value):
+    if value:
+        return 1
+    return 0
