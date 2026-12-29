@@ -4,7 +4,7 @@ author: Abaniumbay
 
 inputs:
   base:
-    description: The base branch or commit. Default: the pull request's base branch, else `base` in the configuration.
+    description: "The base branch or commit; by default the pull request's base branch, else `base` in the configuration."
     default: ""
   config:
     description: The configuration file.
