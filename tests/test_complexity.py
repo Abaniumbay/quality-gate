@@ -111,6 +111,16 @@ def test_functions_that_share_a_name_are_paired_by_where_they_stood(repo, config
     assert judge(repo, config_of()).status == "pass"
 
 
+def test_a_new_function_does_not_take_the_place_of_the_one_beside_it(repo, config_of):
+    branchy = "  if (a == 1) return 1;\n  if (a == 2) return 2;\n  if (a == 3) return 3;\n"
+    start(repo, {"src/a.ts": f"run(() => 1);\nrun(() => {{\n{branchy}  return 0;\n}});\n"})
+    # A new small function lands where the branchy one stood; paired in order, it would take the branchy one's
+    # counterpart and every function after it would shift by one, so the branchy one would look new.
+    repo.write("src/a.ts", f"run(() => 1);\nrun(() => 2);\nrun(() => {{\n{branchy}  return 5;\n}});\n")
+    repo.commit()
+    assert judge(repo, config_of()).status == "pass"
+
+
 def test_excluded_paths_and_unknown_languages_are_skipped(repo, config_of):
     start(repo, {"keep.py": SIMPLE})
     repo.write("vendor/lib.py", BRANCHY)

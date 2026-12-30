@@ -74,24 +74,26 @@ def base_line(line: int, hunks: list[Hunk]) -> int:
 
 
 def counterparts(head: list[Function], base: list[Function], hunks: list[Hunk] | None = None) -> list[Function | None]:
-    remaining = list(base)
+    """Pairs each head function with the base function it was: same name (and signature first), nearest first."""
+    stood = [base_line(function.start, hunks or []) for function in head]
     result: list[Function | None] = [None] * len(head)
+    taken: set[int] = set()
     for by_signature in (True, False):
-        for index, function in enumerate(head):
-            if result[index] is not None:
-                continue
-            candidates = [
-                candidate for candidate in remaining
-                if candidate.name == function.name and (not by_signature or candidate.signature == function.signature)
-            ]
-            if not candidates:
-                continue
-            # Functions that share a name, anonymous ones above all, pair with the one nearest where this one
-            # stood at the base; in order, one removed earlier in the file would shift every pair after it.
-            stood = base_line(function.start, hunks or [])
-            chosen = min(candidates, key=lambda candidate: abs(candidate.start - stood))
-            result[index] = chosen
-            remaining.remove(chosen)
+        # The closest pairs in the whole file go first, then the closest in size: taken in head order, a new
+        # function would take the counterpart of the one beside it and shift every pair after it by one.
+        options = sorted(
+            (abs(candidate.start - stood[index]), abs((candidate.end - candidate.start) - (function.end - function.start)), index, position)
+            for index, function in enumerate(head)
+            if result[index] is None
+            for position, candidate in enumerate(base)
+            if position not in taken
+            and candidate.name == function.name
+            and (not by_signature or candidate.signature == function.signature)
+        )
+        for _distance, _size, index, position in options:
+            if result[index] is None and position not in taken:
+                result[index] = base[position]
+                taken.add(position)
     return result
 
 

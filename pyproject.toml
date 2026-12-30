@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quality-gate"
-version = "1.2.0"
+version = "1.2.1"
 description = "One quality report for a change: complexity, changed-line coverage, architecture and suppressions, judged against the base branch."
 readme = "README.md"
 license = "MIT"

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 (2026-12-30)
+
+Complexity pairs the closest functions in the whole file first. Paired in file order, a new function
+took the counterpart of the one beside it, every later function shifted by one, and an unchanged long
+function was compared with a short one and reported as worse.
+
 ## 1.2.0 (2026-12-30)
 
 Complexity pairs functions that share a name, such as anonymous functions, with the one nearest
