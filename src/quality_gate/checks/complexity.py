@@ -19,7 +19,7 @@ import lizard
 from lizard_languages import get_reader_for
 
 from ..config import Config
-from ..git import FileChange, show
+from ..git import FileChange, Hunk, show
 from ..report import Check, Violation
 
 METRICS = (
@@ -63,18 +63,35 @@ def measure(path: str, text: str | None) -> list[Function]:
     ]
 
 
-def counterparts(head: list[Function], base: list[Function]) -> list[Function | None]:
+def base_line(line: int, hunks: list[Hunk]) -> int:
+    """Where a head line stood at the base: every hunk before it moved it by the lines it added and removed."""
+    shift = sum(
+        len(hunk.added) - len(hunk.removed)
+        for hunk in hunks
+        if (hunk.end < line if hunk.added else hunk.start <= line)
+    )
+    return line - shift
+
+
+def counterparts(head: list[Function], base: list[Function], hunks: list[Hunk] | None = None) -> list[Function | None]:
     remaining = list(base)
     result: list[Function | None] = [None] * len(head)
     for by_signature in (True, False):
         for index, function in enumerate(head):
             if result[index] is not None:
                 continue
-            for candidate in remaining:
-                if candidate.name == function.name and (not by_signature or candidate.signature == function.signature):
-                    result[index] = candidate
-                    remaining.remove(candidate)
-                    break
+            candidates = [
+                candidate for candidate in remaining
+                if candidate.name == function.name and (not by_signature or candidate.signature == function.signature)
+            ]
+            if not candidates:
+                continue
+            # Functions that share a name, anonymous ones above all, pair with the one nearest where this one
+            # stood at the base; in order, one removed earlier in the file would shift every pair after it.
+            stood = base_line(function.start, hunks or [])
+            chosen = min(candidates, key=lambda candidate: abs(candidate.start - stood))
+            result[index] = chosen
+            remaining.remove(chosen)
     return result
 
 
@@ -91,7 +108,7 @@ def run(root: Path, base: str, config: Config, files: list[FileChange]) -> Check
         head = measure(change.path, show(root, "HEAD", change.path))
         before = measure(change.old_path, show(root, base, change.old_path)) if change.old_path else []
         measured += len(head)
-        for function, counterpart in zip(head, counterparts(head, before)):
+        for function, counterpart in zip(head, counterparts(head, before, change.hunks)):
             if not touched(function, change.ranges):
                 continue
             for metric, label in METRICS:

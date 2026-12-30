@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 (2026-12-30)
+
+Complexity pairs functions that share a name, such as anonymous functions, with the one nearest
+where it stood at the base. Paired in order, removing one such function earlier in a file compared
+every later one with a different function, and a long function that did not get worse was reported
+as worse.
+
 ## 1.1.0 (2026-12-29)
 
 The action's `baseline-workflow` input reads the baseline from another workflow's push runs.

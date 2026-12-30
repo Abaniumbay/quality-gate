@@ -101,6 +101,16 @@ def test_overloads_are_paired_by_signature(repo, config_of):
     assert judge(repo, config_of()).status == "pass"
 
 
+def test_functions_that_share_a_name_are_paired_by_where_they_stood(repo, config_of):
+    branchy = "  if (a == 1) return 1;\n  if (a == 2) return 2;\n  if (a == 3) return 3;\n"
+    start(repo, {"src/a.ts": f"run(() => 1);\nrun(() => {{\n{branchy}  return 0;\n}});\n"})
+    # The small anonymous function goes and the branchy one changes without getting worse; paired in
+    # order, the branchy one would be compared with the small one and called worse.
+    repo.write("src/a.ts", f"run(() => {{\n{branchy}  return 5;\n}});\n")
+    repo.commit()
+    assert judge(repo, config_of()).status == "pass"
+
+
 def test_excluded_paths_and_unknown_languages_are_skipped(repo, config_of):
     start(repo, {"keep.py": SIMPLE})
     repo.write("vendor/lib.py", BRANCHY)

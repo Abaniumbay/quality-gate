@@ -35,7 +35,7 @@ jobs:
         with:
           fetch-depth: 0
       - run: npm ci && npm test -- --coverage # writes coverage/lcov.info
-      - uses: Abaniumbay/quality-gate@v1.1.0
+      - uses: Abaniumbay/quality-gate@v1.2.0
 ```
 
 Pin a release tag (or its commit). Tags are never moved, so a repository changes version only when
@@ -70,7 +70,7 @@ The output `status` is `pass`, `fail` or `error`.
 ## Run it anywhere else
 
 ```sh
-pip install "git+https://github.com/Abaniumbay/quality-gate@v1.1.0"
+pip install "git+https://github.com/Abaniumbay/quality-gate@v1.2.0"
 quality-gate run --base origin/main                      # writes quality-report.json
 quality-gate run --only complexity --only suppressions   # no coverage report needed
 quality-gate baseline                                    # on the base branch: writes quality-baseline.json
