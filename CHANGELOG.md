@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0 (2027-01-01)
+
+**Breaking:** complexity no longer fails the gate. A function above a limit, or one that got worse, is
+still listed in the report and the log, but the check passes. To keep the old behaviour, set
+`blocking = true` under `[complexity]` in `quality/config.toml`. Turning it off again is reported as
+a loosened configuration, like a raised limit. Coverage, architecture and suppressions still fail the
+gate, and existing configuration files stay valid.
+
 ## 1.2.1 (2026-12-30)
 
 Complexity pairs the closest functions in the whole file first. Paired in file order, a new function

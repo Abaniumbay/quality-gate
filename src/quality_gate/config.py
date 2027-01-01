@@ -94,6 +94,8 @@ class Config:
     base: str
     limits: Limits
     complexity_exclude: list[str]
+    # Whether a complexity violation fails the gate; otherwise it is only reported.
+    complexity_blocking: bool
     coverage: list[CoverageSuite]
     architecture: list[ArchitectureRule]
     markers: list[str]
@@ -128,6 +130,12 @@ def _table(value: Any, where: str, allowed: set[str], required: frozenset[str] =
 def _text(value: Any, where: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise Rejected(f"{where} must be a non-empty string")
+    return value
+
+
+def _boolean(value: Any, where: str) -> bool:
+    if not isinstance(value, bool):
+        raise Rejected(f"{where} must be true or false")
     return value
 
 
@@ -247,7 +255,7 @@ def parse(data: dict[str, Any], path: str) -> Config:
     )
     if top["version"] != 1:
         raise Rejected(f"{path}: version must be 1")
-    complexity = _table(top.get("complexity", {}), f"{path}: [complexity]", {"exclude"})
+    complexity = _table(top.get("complexity", {}), f"{path}: [complexity]", {"exclude", "blocking"})
     suppressions = _table(top.get("suppressions", {}), f"{path}: [suppressions]", {"markers", "allow", "watch"})
     suites = [_suite(raw, f"{path}: [[coverage]] #{index + 1}") for index, raw in enumerate(_array(top.get("coverage", []), f"{path}: coverage"))]
     if len({suite.name for suite in suites}) != len(suites):
@@ -263,6 +271,7 @@ def parse(data: dict[str, Any], path: str) -> Config:
         base=_text(top.get("base", "origin/main"), f"{path}: base"),
         limits=_limits(top["limits"], f"{path}: [limits]"),
         complexity_exclude=_strings(complexity.get("exclude", []), f"{path}: [complexity] exclude"),
+        complexity_blocking=_boolean(complexity.get("blocking", False), f"{path}: [complexity] blocking"),
         coverage=suites,
         architecture=rules,
         markers=markers,

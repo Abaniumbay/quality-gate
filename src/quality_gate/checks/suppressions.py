@@ -217,6 +217,8 @@ def config_violations(root: Path, base: str, config: Config, files: list[FileCha
         if message:
             found.append(message)
     found += [f"Excludes {glob} from complexity." for glob in new.complexity_exclude if glob not in old.complexity_exclude]
+    if old.complexity_blocking and not new.complexity_blocking:
+        found.append("Stops complexity from failing the gate.")
     suites = {suite.name: suite for suite in new.coverage}
     for suite in old.coverage:
         current = suites.get(suite.name)

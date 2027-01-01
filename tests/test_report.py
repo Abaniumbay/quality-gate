@@ -26,6 +26,16 @@ def test_a_check_can_fail_without_a_violation():
     assert json.loads(render([Check("coverage", "Coverage", "total dropped", failed=True)]))["checks"][0]["status"] == "fail"
 
 
+def test_an_advisory_check_lists_its_violations_and_passes_unless_it_failed():
+    violations = [Violation("src/a.ts", "long", 3)]
+    advisory = json.loads(render([Check("complexity", "Complexity", "s", violations, advisory=True)]))["checks"][0]
+    assert advisory == {
+        "id": "complexity", "title": "Complexity", "status": "pass", "summary": "s",
+        "violations": [{"file": "src/a.ts", "line": 3, "message": "long"}],
+    }
+    assert Check("complexity", "Complexity", "s", violations, failed=True, advisory=True).status == "fail"
+
+
 def test_a_violation_without_a_line_leaves_the_field_out():
     report = json.loads(render([Check("architecture", "A", "s", [Violation("src/a.ts", "m")])]))
     assert report["checks"][0]["violations"] == [{"file": "src/a.ts", "message": "m"}]

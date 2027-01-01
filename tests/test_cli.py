@@ -51,6 +51,30 @@ def test_a_failing_check_exits_1(inside):
     assert [check["id"] for check in written["checks"] if check["status"] == "fail"] == ["suppressions"]
 
 
+def long_function(inside):
+    inside.write("src/a.py", "def a(one, two, three):\n    return 2\n")
+    inside.commit()
+    inside.write("lcov.info", "SF:src/a.py\nDA:2,1\nend_of_record\n")
+
+
+def test_a_complexity_violation_alone_exits_0_and_is_printed(inside, capsys):
+    long_function(inside)
+    assert main(["run"]) == 0
+    printed = capsys.readouterr().out
+    assert "NOTE  complexity: 1 complexity limit violation(s)" in printed
+    assert "src/a.py:1: a rose from 0 to 3 parameters (limit 2)." in printed
+
+
+def test_a_blocking_complexity_violation_exits_1(inside, capsys):
+    inside.git("checkout", "-q", "main")
+    inside.write("quality/config.toml", config_text(SUITE + "\n[complexity]\nblocking = true\n"))
+    inside.commit()
+    inside.git("checkout", "-q", "-B", "change")
+    long_function(inside)
+    assert main(["run"]) == 1
+    assert "FAIL  complexity: 1 complexity limit violation(s)" in capsys.readouterr().out
+
+
 def test_a_check_that_cannot_be_judged_fails_in_the_report_and_exits_2(inside):
     inside.write("src/a.py", "def a():\n    return 2\n")
     inside.commit()

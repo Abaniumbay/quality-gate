@@ -14,12 +14,19 @@ def test_a_minimal_configuration_has_the_documented_defaults():
     assert config.base == "main"
     assert config.limits.total_coverage == 80
     assert config.limits.total_coverage_drop == 0
+    assert config.complexity_blocking is False
     assert config.coverage == [] and config.architecture == [] and config.allow == []
 
 
 def test_an_unknown_key_is_an_error():
     with pytest.raises(Rejected, match="unknown key"):
         parse("[complexity]\nexclud = []\n")
+
+
+def test_complexity_blocking_is_a_boolean():
+    assert parse("[complexity]\nblocking = true\n").complexity_blocking is True
+    with pytest.raises(Rejected, match="blocking must be true or false"):
+        parse('[complexity]\nblocking = "yes"\n')
 
 
 def test_every_limit_is_required():

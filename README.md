@@ -3,12 +3,15 @@
 One quality report for a change. `quality-gate` compares a branch with its base and writes
 `quality-report.json` with four checks:
 
-| Check | Fails when the change… |
+| Check | Reports a change that… |
 | --- | --- |
-| `complexity` | adds a function above a limit (cyclomatic complexity, lines of code, parameters), or makes a function that is already above one worse |
+| `complexity` | adds a function above a limit (cyclomatic complexity, lines of code, parameters), or makes a function that is already above one worse. Reported only, unless the repository sets `blocking = true` |
 | `coverage` | adds production lines that its tests do not run, below the changed-line limit, or lets a suite's total coverage fall under both the minimum and the base branch |
 | `architecture` | breaks one of the repository's own dependency rules |
 | `suppressions` | silences a check instead of meeting it: a lint, type, coverage or complexity suppression, a wider exclusion in a tool's configuration, or a looser quality configuration |
+
+Coverage, architecture and suppressions fail the gate. Complexity does not by default: its violations
+are listed in the report and the log, and the check passes.
 
 The checks are a ratchet: old code that already breaks a limit can be changed as long as it does
 not get worse, so a repository can adopt the gate without first rewriting what it has.
@@ -35,7 +38,7 @@ jobs:
         with:
           fetch-depth: 0
       - run: npm ci && npm test -- --coverage # writes coverage/lcov.info
-      - uses: Abaniumbay/quality-gate@v1.2.1
+      - uses: Abaniumbay/quality-gate@v2.0.0
 ```
 
 Pin a release tag (or its commit). Tags are never moved, so a repository changes version only when
@@ -70,7 +73,7 @@ The output `status` is `pass`, `fail` or `error`.
 ## Run it anywhere else
 
 ```sh
-pip install "git+https://github.com/Abaniumbay/quality-gate@v1.2.1"
+pip install "git+https://github.com/Abaniumbay/quality-gate@v2.0.0"
 quality-gate run --base origin/main                      # writes quality-report.json
 quality-gate run --only complexity --only suppressions   # no coverage report needed
 quality-gate baseline                                    # on the base branch: writes quality-baseline.json
@@ -78,10 +81,10 @@ quality-gate run --baseline quality-baseline.json
 quality-gate check-config
 ```
 
-Exit status: `0` every check passes, `1` a check failed, `2` something could not be judged (an
-invalid configuration, a missing coverage report, an unknown base). With `2` the report is still
-written when the configuration could be read: the check that could not be judged fails, and its
-summary says why.
+Exit status: `0` every check passes (also when complexity only reports violations), `1` a check
+failed, `2` something could not be judged (an invalid configuration, a missing coverage report, an
+unknown base). With `2` the report is still written when the configuration could be read: the check
+that could not be judged fails, and its summary says why.
 
 ## Configuration
 
@@ -101,6 +104,7 @@ total-coverage-drop = 0         # optional: points a total under the minimum may
 
 [complexity]
 exclude = ["vendor/**", "**/*.g.dart"]
+blocking = false                # optional: true makes a complexity violation fail the gate
 
 # One table per test run whose coverage is judged on its own, such as a backend and a frontend.
 [[coverage]]
@@ -173,7 +177,8 @@ rule stays broken until it is fixed or the repository's own tool allows it.
   it). A metric is a violation when it is above its limit and the function is new, or its
   counterpart at the base had a lower value. A function's counterpart is the one in the same file
   (the base path of a renamed file) with the same signature, else the next unmatched one with the
-  same name, in source order.
+  same name, in source order. Violations are listed and the check passes, unless `[complexity]` sets
+  `blocking = true`. A file that cannot be judged still fails the gate.
 - **Changed-line coverage**, per suite: of the lines the change adds to the suite's production files,
   the share that ran. Lines the report does not instrument (comments, declarations) do not count.
   A changed production file that no report mentions was never loaded by a test: its added lines
@@ -191,8 +196,9 @@ rule stays broken until it is fixed or the repository's own tool allows it.
   [`suppressions.py`](src/quality_gate/checks/suppressions.py)) is reported when a key gains or
   changes an entry, or an added line matches the file's pattern.
 - **The configuration** is judged too: a raised limit, a new exclusion, allowance or base, a removed
-  suite, rule, marker or watch is a violation. A suppression a change needs is accepted by a person
-  adding it to `[[suppressions.allow]]` on the base branch, so a change can never accept its own.
+  suite, rule, marker or watch, or `blocking` turned off is a violation. A suppression a change needs
+  is accepted by a person adding it to `[[suppressions.allow]]` on the base branch, so a change can
+  never accept its own.
 
 ## Report format
 
@@ -210,8 +216,9 @@ rule stays broken until it is fixed or the repository's own tool allows it.
 ```
 
 Every object is strict: a check has exactly `id`, `title`, `status` (`pass` or `fail`), `summary` and
-`violations`; a violation has `file` (repository-relative, no `.` or `..` segments, no backslash),
-an optional positive `line`, and `message`. At most 50 checks and 200 violations per check (the
+`violations`. A check that passes can still list violations, when it only reports them. A violation
+has `file` (repository-relative, no `.` or `..` segments, no backslash), an optional positive `line`,
+and `message`. At most 50 checks and 200 violations per check (the
 summary says when more were cut); `title` up to 200 characters, `summary` and `message` up to
 1,000, `file` up to 512.
 
