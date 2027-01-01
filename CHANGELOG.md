@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.1 (2027-01-01)
+
+Repositories can use `Abaniumbay/quality-gate@latest`, a branch that moves to each release once its
+checks pass, instead of naming a version. Release tags stay and are never moved. The checks do not
+change.
+
 ## 2.0.0 (2027-01-01)
 
 **Breaking:** complexity no longer fails the gate. A function above a limit, or one that got worse, is

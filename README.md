@@ -38,11 +38,12 @@ jobs:
         with:
           fetch-depth: 0
       - run: npm ci && npm test -- --coverage # writes coverage/lcov.info
-      - uses: Abaniumbay/quality-gate@v2.0.0
+      - uses: Abaniumbay/quality-gate@latest
 ```
 
-Pin a release tag (or its commit). Tags are never moved, so a repository changes version only when
-it changes the tag it names.
+`latest` is the newest release. It moves by itself when a release is tagged and its checks pass, so a
+repository follows the shared rules without a change of its own. To stay on one version instead, name
+its tag (or its commit), such as `Abaniumbay/quality-gate@v2.0.0`: tags are never moved.
 
 The action:
 
@@ -73,7 +74,7 @@ The output `status` is `pass`, `fail` or `error`.
 ## Run it anywhere else
 
 ```sh
-pip install "git+https://github.com/Abaniumbay/quality-gate@v2.0.0"
+pip install "git+https://github.com/Abaniumbay/quality-gate@latest"
 quality-gate run --base origin/main                      # writes quality-report.json
 quality-gate run --only complexity --only suppressions   # no coverage report needed
 quality-gate baseline                                    # on the base branch: writes quality-baseline.json
@@ -221,6 +222,16 @@ has `file` (repository-relative, no `.` or `..` segments, no backslash), an opti
 and `message`. At most 50 checks and 200 violations per check (the
 summary says when more were cut); `title` up to 200 characters, `summary` and `message` up to
 1,000, `file` up to 512.
+
+## Releasing
+
+Raise the version in `pyproject.toml` and `src/quality_gate/__init__.py`, add it to `CHANGELOG.md`, and
+tag the commit on `main` as `vX.Y.Z`. The [`Latest` workflow](.github/workflows/latest.yml) runs the
+checks on the tag and then moves the `latest` branch to it. This reaches every repository that does not
+pin a version, so a change that can fail more changes than before needs care.
+
+To take a bad release back everywhere, run the same workflow on the version before it:
+`gh workflow run latest.yml --ref vX.Y.Z` (2.0.1 or later).
 
 ## Contributing
 
