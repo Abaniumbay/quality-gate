@@ -62,10 +62,12 @@ class Check:
     violations: list[Violation] = field(default_factory=list)
     # A check can fail without a violation that names a file, for example a total that dropped.
     failed: bool = False
+    # An advisory check lists its violations and still passes; only `failed` fails it.
+    advisory: bool = False
 
     @property
     def status(self) -> str:
-        return "fail" if self.failed or self.violations else "pass"
+        return "fail" if self.failed or (self.violations and not self.advisory) else "pass"
 
     def as_json(self) -> dict[str, object]:
         shown = self.violations[:MAX_VIOLATIONS]

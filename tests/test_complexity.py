@@ -30,7 +30,6 @@ def test_a_new_function_over_a_limit_is_a_violation(repo, config_of):
     repo.write("src/a.py", SIMPLE + BRANCHY)
     repo.commit()
     check = judge(repo, config_of())
-    assert check.status == "fail"
     assert [(v.file, v.line, v.message) for v in check.violations] == [
         ("src/a.py", 3, "branchy is new with 4 cyclomatic complexity (limit 3)."),
     ]
@@ -52,7 +51,7 @@ def test_a_function_already_over_the_limit_may_change_without_getting_worse(repo
     start(repo, {"src/a.py": BRANCHY})
     repo.write("src/a.py", BRANCHY.replace("return 1", "return 10"))
     repo.commit()
-    assert judge(repo, config_of()).status == "pass"
+    assert judge(repo, config_of()).violations == []
 
 
 def test_a_function_over_the_limit_that_gets_worse_is_a_violation(repo, config_of):
@@ -68,7 +67,7 @@ def test_a_function_the_change_does_not_touch_is_not_judged(repo, config_of):
     start(repo, {"src/a.py": BRANCHY + SIMPLE})
     repo.write("src/a.py", BRANCHY + SIMPLE.replace("return a", "return a + 1"))
     repo.commit()
-    assert judge(repo, config_of()).status == "pass"
+    assert judge(repo, config_of()).violations == []
 
 
 def test_a_renamed_file_is_compared_with_its_old_path(repo, config_of):
@@ -76,7 +75,7 @@ def test_a_renamed_file_is_compared_with_its_old_path(repo, config_of):
     repo.git("mv", "src/old.py", "src/new.py")
     repo.write("src/new.py", BRANCHY.replace("return 1", "return 10") + "\n" * 3 + SIMPLE)
     repo.commit()
-    assert judge(repo, config_of()).status == "pass"
+    assert judge(repo, config_of()).violations == []
 
 
 def test_overloads_are_paired_by_signature(repo, config_of):
@@ -98,7 +97,7 @@ def test_overloads_are_paired_by_signature(repo, config_of):
     )
     repo.write("src/C.cs", swapped)
     repo.commit()
-    assert judge(repo, config_of()).status == "pass"
+    assert judge(repo, config_of()).violations == []
 
 
 def test_functions_that_share_a_name_are_paired_by_where_they_stood(repo, config_of):
@@ -108,7 +107,7 @@ def test_functions_that_share_a_name_are_paired_by_where_they_stood(repo, config
     # order, the branchy one would be compared with the small one and called worse.
     repo.write("src/a.ts", f"run(() => {{\n{branchy}  return 5;\n}});\n")
     repo.commit()
-    assert judge(repo, config_of()).status == "pass"
+    assert judge(repo, config_of()).violations == []
 
 
 def test_a_new_function_does_not_take_the_place_of_the_one_beside_it(repo, config_of):
@@ -118,7 +117,7 @@ def test_a_new_function_does_not_take_the_place_of_the_one_beside_it(repo, confi
     # counterpart and every function after it would shift by one, so the branchy one would look new.
     repo.write("src/a.ts", f"run(() => 1);\nrun(() => 2);\nrun(() => {{\n{branchy}  return 5;\n}});\n")
     repo.commit()
-    assert judge(repo, config_of()).status == "pass"
+    assert judge(repo, config_of()).violations == []
 
 
 def test_excluded_paths_and_unknown_languages_are_skipped(repo, config_of):
@@ -126,7 +125,7 @@ def test_excluded_paths_and_unknown_languages_are_skipped(repo, config_of):
     repo.write("vendor/lib.py", BRANCHY)
     repo.write("notes/data.unknown", "if if if if\n")
     repo.commit()
-    assert judge(repo, config_of('[complexity]\nexclude = ["vendor/**"]\n')).status == "pass"
+    assert judge(repo, config_of('[complexity]\nexclude = ["vendor/**"]\n')).violations == []
 
 
 def test_dart_and_tsx_are_measured(repo, config_of):
@@ -137,3 +136,20 @@ def test_dart_and_tsx_are_measured(repo, config_of):
     repo.write("web/View.tsx", tsx)
     repo.commit()
     assert sorted(v.file for v in judge(repo, config_of()).violations) == ["lib/f.dart", "web/View.tsx"]
+
+
+def test_a_violation_is_listed_but_passes_by_default(repo, config_of):
+    start(repo, {"src/a.py": SIMPLE})
+    repo.write("src/a.py", SIMPLE + BRANCHY)
+    repo.commit()
+    check = judge(repo, config_of())
+    assert (check.status, len(check.violations)) == ("pass", 1)
+    assert check.summary == "1 complexity limit violation(s) in changed functions. Reported only: this does not fail the gate."
+
+
+def test_a_violation_fails_when_the_repository_makes_complexity_blocking(repo, config_of):
+    start(repo, {"src/a.py": SIMPLE})
+    repo.write("src/a.py", SIMPLE + BRANCHY)
+    repo.commit()
+    check = judge(repo, config_of("[complexity]\nblocking = true\n"))
+    assert (check.status, check.summary) == ("fail", "1 complexity limit violation(s) in changed functions.")

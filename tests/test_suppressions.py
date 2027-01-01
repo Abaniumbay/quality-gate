@@ -145,6 +145,18 @@ def test_tightening_the_configuration_is_not_reported(repo):
     assert found(judge(repo)) == []
 
 
+@pytest.mark.parametrize("before, after, messages", [
+    ("blocking = true", "blocking = false", ["Stops complexity from failing the gate."]),
+    ("blocking = true", "", ["Stops complexity from failing the gate."]),
+    ("", "blocking = true", []),
+])
+def test_only_turning_complexity_blocking_off_is_reported(repo, before, after, messages):
+    start(repo, {"quality/config.toml": config_text(f"\n[complexity]\n{before}\n")})
+    repo.write("quality/config.toml", config_text(f"\n[complexity]\n{after}\n"))
+    repo.commit()
+    assert [m for _, _, m in found(judge(repo))] == [f"{message} Only a person changes this, on the base branch." for message in messages]
+
+
 def test_removing_a_suite_or_rule_or_excluding_more_is_reported(repo):
     before = config_text('''
 [[coverage]]

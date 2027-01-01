@@ -80,7 +80,8 @@ def run_command(args: argparse.Namespace, root: Path) -> int:
         rejected |= failed_to_judge
     write(root / args.output, checks)
     for check in checks:
-        print(f"{check.status.upper():4}  {check.id}: {check.summary}")
+        label = "NOTE" if check.status == "pass" and check.violations else check.status.upper()
+        print(f"{label:4}  {check.id}: {check.summary}")
         for violation in check.violations[:20]:
             where = f"{violation.file}:{violation.line}" if violation.line else violation.file
             print(f"      {where}: {violation.message.splitlines()[0]}")

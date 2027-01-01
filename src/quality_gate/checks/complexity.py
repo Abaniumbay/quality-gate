@@ -1,4 +1,6 @@
-"""The `complexity` check: changed functions may not break the limits, or get worse when they already do.
+"""The `complexity` check: changed functions that break the limits, or get worse when they already do.
+
+It reports and does not fail, unless the configuration sets `blocking = true` under `[complexity]`.
 
 Every changed source file lizard can read is measured at HEAD and at the base. A function counts
 when the change touches its lines. A metric is a violation when its value is above the limit and
@@ -128,4 +130,6 @@ def run(root: Path, base: str, config: Config, files: list[FileChange]) -> Check
         if violations
         else f"No changed function breaks the limits ({measured} functions in changed source files)."
     )
-    return Check("complexity", "Complexity", summary, violations)
+    if violations and not config.complexity_blocking:
+        summary += " Reported only: this does not fail the gate."
+    return Check("complexity", "Complexity", summary, violations, advisory=not config.complexity_blocking)
